@@ -1,8 +1,8 @@
 {
-  "mode": "tasks",
+  "mode": "smoke",
   "problem": "goldbach",
   "limit": 20,
   "ready_only": true,
   "gap": "",
-  "request_id": "bootstrap-20261207"
+  "request_id": "lean-smoke-20261207"
 }
