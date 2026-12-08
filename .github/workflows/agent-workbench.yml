@@ -4,12 +4,13 @@ on:
     branches: [main]
     paths:
       - agent-workbench/request.json
+      - agent-workbench/experiments/*.lean
       - .github/workflows/agent-workbench.yml
   workflow_dispatch:
     inputs:
       mode:
         type: choice
-        options: [tasks, prepare, smoke]
+        options: [tasks, prepare, smoke, experiments]
         default: tasks
       problem:
         type: string
@@ -50,7 +51,7 @@ jobs:
           gap = req.get("gap", "")
           limit = int(req.get("limit", 20))
           ready = req.get("ready_only", True)
-          assert mode in {"tasks", "prepare", "smoke"}
+          assert mode in {"tasks", "prepare", "smoke", "experiments"}
           assert re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", problem)
           assert 1 <= limit <= 100
           assert isinstance(ready, bool)
@@ -118,7 +119,7 @@ jobs:
           set -euo pipefail
           python ../official-cli/goldbach_cli.py prepare "$GAP" --problem "$PROBLEM" | tee ../public-output/prepared.json
       - name: Install pinned Lean
-        if: steps.request.outputs.mode == 'smoke'
+        if: steps.request.outputs.mode == 'smoke' || steps.request.outputs.mode == 'experiments'
         run: |
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
@@ -132,6 +133,24 @@ jobs:
           lake exe cache get
           printf 'import Mathlib\nexample (n : ℕ) : n + 0 = n := by simp\n' > WorkbenchSmoke.lean
           lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false --tstack=131072 WorkbenchSmoke.lean
+      - name: Compile public generic Lean experiments
+        if: steps.request.outputs.mode == 'experiments'
+        working-directory: upstream/lean
+        run: |
+          set -euo pipefail
+          lake env lean --version | tee ../../public-output/lean-version.txt
+          lake exe cache get
+          shopt -s nullglob
+          files=(../../agent-workbench/experiments/*.lean)
+          (("${#files[@]}" > 0))
+          failed=0
+          for file in "${files[@]}"; do
+            echo "Checking $file"
+            if ! lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false --tstack=131072 "$file"; then
+              failed=1
+            fi
+          done
+          exit "$failed"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
