@@ -29,6 +29,8 @@ jobs:
   workbench:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      GOLDBACH_SITE: https://www.goldbach.tech
     steps:
       - uses: actions/checkout@v4
         with:
@@ -80,7 +82,8 @@ jobs:
           set -euo pipefail
           args=(tasks --problem "$PROBLEM" --limit "$LIMIT" --full-statement)
           if [[ "$READY" == true ]]; then args+=(--ready-only); fi
-          python official-cli/goldbach_cli.py "${args[@]}" > public-output/tasks.json
+          python official-cli/goldbach_cli.py "${args[@]}" > public-output/tasks.json.tmp
+          mv public-output/tasks.json.tmp public-output/tasks.json
           python - <<'PY'
           import json, os
           from pathlib import Path
