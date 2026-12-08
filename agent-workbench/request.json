@@ -1,8 +1,8 @@
 {
-  "mode": "experiments",
+  "mode": "tasks",
   "problem": "goldbach",
   "limit": 20,
   "ready_only": true,
   "gap": "",
-  "request_id": "generic-ci-bootstrap-20261207"
+  "request_id": "selection-preview-after-batch-test"
 }

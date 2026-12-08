@@ -7,7 +7,7 @@ This is the public tooling workspace of teddyli18000, independent of the old pro
 Open [Actions → Goldbach agent workbench](https://github.com/teddyli18000/goldbach-proofs/actions/workflows/agent-workbench.yml). Run workflow on main, or edit only agent-workbench/request.json on main (use a unique request_id). The latter works with GitHub connectors that cannot dispatch Actions. Every run uses the exact request revision. No schedule is installed.
 
 Modes:
-- tasks: one official CLI task list, defaults to 20 DAG-ready Goldbach tasks. Set ready_only=false to include unfinished dependencies. Read the log and download public-data artifact for complete JSON. Choose by mathematical tractability, readiness and downstream value, not just points. Exclude already proved/closed tasks. Do not repeatedly query when nothing suitable exists.
+- tasks: one official CLI task list, defaults to 20 DAG-ready Goldbach tasks. Set ready_only=false to include unfinished dependencies. Read the log and download public-data artifact for the returned previews; prepare obtains the complete frozen statement. Choose by mathematical tractability, readiness and downstream value, not just points. Exclude already proved/closed tasks. Do not repeatedly query when nothing suitable exists.
 - prepare: set gap to one selected task ID. Checkout current upstream main, run official prepare, record upstream SHA and the complete public task/template JSON. The template has a sorry placeholder and is NOT a proof.
 - experiments: compile standalone, public, generic Mathlib research files in agent-workbench/experiments/ using the same pinned toolchain; set mode experiments in request.json. All matching .lean files are checked in one runner.
 - smoke: install the current upstream pinned Lean and Mathlib cache and compile a small synthetic test using official compiler flags. This is infrastructure validation only, not a candidate proof check.
@@ -37,6 +37,6 @@ This workbench does not submit proofs or award points, and does not require any 
 ## Current operational state
 
 - All GitHub-side work is in this fork. The previously proposed separate private scratch workspace and workflow were removed at the owner's request; do not recreate them.
-- The official pinned Lean smoke test passed ([run 48009394278](https://github.com/teddyli18000/goldbach-proofs/actions/runs/48009394278)).
+- The official pinned Lean smoke test passed ([run 48009394278](https://github.com/teddyli18000/goldbach-proofs/actions/runs/48009394278)). The batch generic Lean experiment test also passed ([run 48010660739](https://github.com/teddyli18000/goldbach-proofs/actions/runs/48010660739)).
 - Live task queries on both official hosts timed out ([old host](https://github.com/teddyli18000/goldbach-proofs/actions/runs/48008216066), [current host](https://github.com/teddyli18000/goldbach-proofs/actions/runs/48008714701)). This is a network/service failure, not an empty task list. Retry only in a new meaningful selection round.
 - Actual task solutions must remain outside public GitHub until accepted. Use the official private submission from an authenticated local environment; no user-managed second GitHub repository is required. Agent must report if the available environment cannot complete the confidential step, rather than expose an unfinished proof.

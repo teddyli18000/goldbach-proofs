@@ -81,7 +81,7 @@ jobs:
           READY: ${{ steps.request.outputs.ready }}
         run: |
           set -euo pipefail
-          args=(tasks --problem "$PROBLEM" --limit "$LIMIT" --full-statement)
+          args=(tasks --problem "$PROBLEM" --limit "$LIMIT")
           if [[ "$READY" == true ]]; then args+=(--ready-only); fi
           python official-cli/goldbach_cli.py "${args[@]}" > public-output/tasks.json.tmp
           mv public-output/tasks.json.tmp public-output/tasks.json
@@ -96,7 +96,7 @@ jobs:
           print("\n".join(msg))
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
               f.write("\n".join(msg)+"\n")
-          # Complete frozen public statements are also visible to connector-only agents.
+          # Task previews are visible to connector-only agents; prepare obtains the frozen statement.
           print(json.dumps(data, ensure_ascii=False, indent=2))
           PY
       - uses: actions/checkout@v4
