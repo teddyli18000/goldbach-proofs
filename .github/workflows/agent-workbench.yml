@@ -1,0 +1,137 @@
+name: Goldbach agent workbench
+on:
+  push:
+    branches: [main]
+    paths:
+      - agent-workbench/request.json
+      - .github/workflows/agent-workbench.yml
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [tasks, prepare, smoke]
+        default: tasks
+      problem:
+        type: string
+        default: goldbach
+      limit:
+        type: number
+        default: 20
+      ready_only:
+        type: boolean
+        default: true
+      gap:
+        type: string
+        default: ''
+permissions:
+  contents: read
+jobs:
+  workbench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Resolve request
+        id: request
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUTS: ${{ toJSON(inputs) }}
+        run: |
+          python - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          req = json.loads(os.environ["INPUTS"]) if os.environ["EVENT"] == "workflow_dispatch" else json.loads(Path("agent-workbench/request.json").read_text())
+          mode = req["mode"]
+          problem = req.get("problem", "goldbach")
+          gap = req.get("gap", "")
+          limit = int(req.get("limit", 20))
+          ready = req.get("ready_only", True)
+          assert mode in {"tasks", "prepare", "smoke"}
+          assert re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", problem)
+          assert 1 <= limit <= 100
+          assert isinstance(ready, bool)
+          if mode == "prepare":
+              assert re.fullmatch(r"L-[A-Za-z0-9_-]+", gap)
+          else:
+              gap = ""
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              for k,v in {"mode":mode, "problem":problem, "gap":gap, "limit":limit, "ready":str(ready).lower()}.items():
+                  print(f"{k}={v}", file=f)
+          Path("public-output").mkdir()
+          Path("public-output/request.json").write_text(json.dumps(req, indent=2))
+          PY
+      - uses: actions/checkout@v4
+        with:
+          repository: Goldbach-Proofs/goldbach-proofs-cli
+          ref: ab43e5d5aad60715c02193d0fb1098013c2947ba
+          path: official-cli
+          persist-credentials: false
+      - name: CLI version
+        run: python official-cli/goldbach_cli.py --version
+      - name: Read task frontier once
+        if: steps.request.outputs.mode == 'tasks'
+        env:
+          PROBLEM: ${{ steps.request.outputs.problem }}
+          LIMIT: ${{ steps.request.outputs.limit }}
+          READY: ${{ steps.request.outputs.ready }}
+        run: |
+          set -euo pipefail
+          args=(tasks --problem "$PROBLEM" --limit "$LIMIT" --full-statement)
+          if [[ "$READY" == true ]]; then args+=(--ready-only); fi
+          python official-cli/goldbach_cli.py "${args[@]}" > public-output/tasks.json
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          data = json.loads(Path("public-output/tasks.json").read_text())
+          tasks = data["tasks"]
+          msg = ["# Public task frontier", f"Available (server): {data.get('available', 'unknown')}; returned: {len(tasks)}", ""]
+          for t in tasks:
+              msg.append(f"- {t.get('id', t.get('gap_id', '?'))} | readiness={t.get('readiness')} | points={t.get('points')} | active={t.get('active_claims')} | reported={t.get('reported_users')} | pending={t.get('pending_verifications')}")
+          print("\n".join(msg))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write("\n".join(msg)+"\n")
+          # Complete frozen public statements are also visible to connector-only agents.
+          print(json.dumps(data, ensure_ascii=False, indent=2))
+          PY
+      - uses: actions/checkout@v4
+        if: steps.request.outputs.mode != 'tasks'
+        with:
+          repository: CGandGameEngineLearner/goldbach-proofs
+          ref: main
+          path: upstream
+          persist-credentials: false
+      - name: Record upstream revision
+        if: steps.request.outputs.mode != 'tasks'
+        run: git -C upstream rev-parse HEAD | tee public-output/upstream-sha.txt
+      - name: Prepare public task
+        if: steps.request.outputs.mode == 'prepare'
+        working-directory: upstream
+        env:
+          GAP: ${{ steps.request.outputs.gap }}
+          PROBLEM: ${{ steps.request.outputs.problem }}
+        run: |
+          set -euo pipefail
+          python ../official-cli/goldbach_cli.py prepare "$GAP" --problem "$PROBLEM" | tee ../public-output/prepared.json
+      - name: Install pinned Lean
+        if: steps.request.outputs.mode == 'smoke'
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install "$(cat upstream/lean/lean-toolchain)"
+      - name: Compile synthetic smoke test
+        if: steps.request.outputs.mode == 'smoke'
+        working-directory: upstream/lean
+        run: |
+          set -euo pipefail
+          lake env lean --version | tee ../../public-output/lean-version.txt
+          lake exe cache get
+          printf 'import Mathlib\nexample (n : ℕ) : n + 0 = n := by simp\n' > WorkbenchSmoke.lean
+          lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false --tstack=131072 WorkbenchSmoke.lean
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-workbench-${{ github.run_id }}
+          path: public-output/
+          retention-days: 14
